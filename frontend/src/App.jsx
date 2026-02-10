@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { getHistory, uploadCSV, login, logout } from "./api";
 import "./App.css";
 import {downloadReport } from "./api";
-import { Bar, Line } from "react-chartjs-2";
+import { Doughnut, Line } from "react-chartjs-2";
 import {
   Chart as ChartJS,
-  CategoryScale, LinearScale, BarElement, PointElement, LineElement,
+  CategoryScale, LinearScale, ArcElement, PointElement, LineElement,
   Tooltip, Legend
 } from "chart.js";
 
 ChartJS.register(
-  CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip, Legend
+  CategoryScale, LinearScale, ArcElement, PointElement, LineElement, Tooltip, Legend
 );
 
 function numOrDash(x) {
@@ -34,7 +34,6 @@ export default function App() {
   const [history, setHistory] = useState([]);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
-  const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
 
   /* ---------------- LOAD DATA ---------------- */
@@ -96,8 +95,8 @@ export default function App() {
   }
 
   /* ---------------- UPLOAD ---------------- */
-  async function handleUpload() {
-    if (!file) {
+  async function handleUpload(selectedFile) {
+    if (!selectedFile) {
       setErr("Please select a CSV file");
       return;
     }
@@ -107,10 +106,9 @@ export default function App() {
       setErr("");
       setMsg("");
 
-      await uploadCSV(file);
+      await uploadCSV(selectedFile);
 
       setMsg("File uploaded successfully ✓");
-      setFile(null);
       document.getElementById("fileInput").value = "";
 
       await loadHistory();
@@ -163,32 +161,26 @@ export default function App() {
         <div className="actions">
           <button
             onClick={handleLogout}
-            style={{
-              background: "transparent",
-              border: "1px solid #262a40",
-              color: "#fff",
-              padding: "8px 12px",
-              borderRadius: 10
-            }}
+            className="btn-logout"
           >
             Logout
           </button>
 
-          <input
-            id="fileInput"
-            className="inputFile"
-            type="file"
-            accept=".csv"
-            onChange={(e) => setFile(e.target.files[0])}
-          />
-
-          <button
-            className="btn"
-            onClick={handleUpload}
-            disabled={uploading}
-          >
-            {uploading ? "Uploading..." : "Upload CSV"}
-          </button>
+          <label className="inputFile">
+            <input
+              id="fileInput"
+              type="file"
+              accept=".csv"
+              onChange={(e) => {
+                const selectedFile = e.target.files[0];
+                if (selectedFile) {
+                  handleUpload(selectedFile);
+                }
+              }}
+              disabled={uploading}
+            />
+            {uploading ? "Uploading..." : ""}
+          </label>
 
           <button className="btn" onClick={handleDownloadReport} disabled={uploading}>
             Download Report
@@ -231,7 +223,7 @@ export default function App() {
           <div className="list">
             {history.map((item) => (
               <div className="item" key={item.id}>
-                <b>{item.filename}</b> — {item.uploaded_at}
+                <b>{item.filename}</b> – {item.uploaded_at}
               </div>
             ))}
           </div>
@@ -242,13 +234,70 @@ export default function App() {
       <div className="grid" style={{ marginTop: 14 }}>
 
         <div className="card">
-          <Bar
+          <Doughnut
             data={{
               labels: Object.keys(latest?.summary?.type_distribution || {}),
               datasets: [{
                 data: Object.values(latest?.summary?.type_distribution || {}),
-                backgroundColor: ["#6366f1","#34d399","#fbbf24","#fb7185","#60a5fa"]
+                backgroundColor: Object.keys(latest?.summary?.type_distribution || {}).map((type, index) => {
+                  const colors = {
+                    'Pump': '#06b6d4',        // Cyan
+                    'Condenser': '#10b981',   // Emerald
+                    'Compressor': '#a78bfa',  // Purple
+                    'Valve': '#fb923c',       // Orange
+                    'HeatExchanger': '#537046' // Pink
+                  };
+                  return colors[type] || ['#06b6d4', '#10b981', '#a78bfa', '#fb923c', '#ec4899', '#14b8a6', '#f472b6'][index % 7];
+                }),
+                borderColor: Object.keys(latest?.summary?.type_distribution || {}).map((type, index) => {
+                  const colors = {
+                    'Pump': '#22d3ee',
+                    'Condenser': '#34d399',
+                    'Compressor': '#c4b5fd',
+                    'Valve': '#fdba74',
+                    'HeatExchanger': '#537046'
+                  };
+                  return colors[type] || ['#22d3ee', '#34d399', '#c4b5fd', '#fdba74', '#f472b6', '#2dd4bf', '#f9a8d4'][index % 7];
+                }),
+                borderWidth: 2,
+                hoverOffset: 15
               }]
+            }}
+            options={{
+              animation: {
+                duration: 1800,
+                easing: 'easeInOutQuart',
+                animateRotate: true,
+                animateScale: true
+              },
+              plugins: {
+                legend: {
+                  display: true,
+                  position: 'bottom',
+                  labels: {
+                    color: '#e0f2fe',
+                    font: {
+                      size: 13,
+                      weight: 600
+                    },
+                    padding: 15,
+                    usePointStyle: true,
+                    pointStyle: 'circle'
+                  }
+                },
+                tooltip: {
+                  backgroundColor: 'rgba(10, 15, 20, 0.9)',
+                  titleColor: '#22d3ee',
+                  bodyColor: '#e0f2fe',
+                  borderColor: '#06b6d4',
+                  borderWidth: 1,
+                  padding: 12,
+                  displayColors: true,
+                  boxPadding: 6
+                }
+              },
+              cutout: '65%',
+              radius: '90%'
             }}
           />
         </div>
@@ -259,12 +308,85 @@ export default function App() {
               labels: history.map((_,i)=>`#${i+1}`),
               datasets:[
                 {
-                  label:"Flow",
+                  label:"Flow Rate",
                   data:history.map(h=>h.summary?.avg_flowrate),
-                  borderColor:"#4f46e5",
-                  tension:0.4
+                  borderColor:"#06b6d4",
+                  backgroundColor: "rgba(6, 182, 212, 0.15)",
+                  tension:0.4,
+                  fill: true,
+                  pointBackgroundColor: "#22d3ee",
+                  pointBorderColor: "#fff",
+                  pointBorderWidth: 2,
+                  pointRadius: 5,
+                  pointHoverRadius: 7,
+                  pointHoverBackgroundColor: "#06b6d4",
+                  pointHoverBorderColor: "#fff",
+                  pointHoverBorderWidth: 3,
+                  borderWidth: 3
                 }
               ]
+            }}
+            options={{
+              animation: {
+                duration: 2000,
+                easing: 'easeInOutQuart',
+                delay: (context) => {
+                  if (context.type !== 'data') return 0;
+                  return context.dataIndex * 100;
+                }
+              },
+              plugins: {
+                legend: {
+                  display: true,
+                  labels: {
+                    color: '#e0f2fe',
+                    font: {
+                      size: 14,
+                      weight: 600
+                    },
+                    usePointStyle: true,
+                    pointStyle: 'circle'
+                  }
+                },
+                tooltip: {
+                  backgroundColor: 'rgba(10, 15, 20, 0.9)',
+                  titleColor: '#22d3ee',
+                  bodyColor: '#e0f2fe',
+                  borderColor: '#06b6d4',
+                  borderWidth: 1,
+                  padding: 12
+                }
+              },
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  grid: {
+                    color: 'rgba(6, 182, 212, 0.1)',
+                    lineWidth: 1
+                  },
+                  ticks: {
+                    color: '#94a3b8',
+                    font: {
+                      size: 12
+                    }
+                  }
+                },
+                x: {
+                  grid: {
+                    display: false
+                  },
+                  ticks: {
+                    color: '#94a3b8',
+                    font: {
+                      size: 12
+                    }
+                  }
+                }
+              },
+              interaction: {
+                intersect: false,
+                mode: 'index'
+              }
             }}
           />
         </div>

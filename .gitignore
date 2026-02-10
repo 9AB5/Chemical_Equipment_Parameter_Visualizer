@@ -16,3 +16,4 @@ dist/
 *.exe
 *.spec
 build/
+.venv/
